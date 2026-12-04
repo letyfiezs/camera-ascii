@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Өндөр Чанартай Камер ASCII</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    color: #fff;
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #ascii {
+    flex: 1;
+    white-space: pre;
+    font-size: 5px;
+    line-height: 5px;
+    letter-spacing: 0.2px;
+    overflow: hidden;
+    text-align: center;
+    image-rendering: pixelated;
+  }
+  #controls {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.8);
+    padding: 8px 16px;
+    border-radius: 20px;
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+    font-family: sans-serif;
+    font-size: 13px;
+    align-items: center;
+  }
+  button, select {
+    background: #222;
+    color: #0f0;
+    border: 1px solid #0f0;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { background: #0f0; color: #000; }
+  #status {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-family: sans-serif;
+  }
+</style>
+</head>
+<body>
+<div id="status">Камер асааж байна...</div>
+<div id="ascii"></div>
+<div id="controls">
+  <button id="toggleColor">Өнгө: ON</button>
+  <select id="density">
+    <option value="140">Дунд</option>
+    <option value="200" selected>Өндөр</option>
+    <option value="260">Маш өндөр</option>
+    <option value="320">Макс</option>
+  </select>
+  <button id="restart">Дахин</button>
+</div>
+
+<script>
+const asciiEl = document.getElementById('ascii');
+const statusEl = document.getElementById('status');
+const toggleBtn = document.getElementById('toggleColor');
+const densitySelect = document.getElementById('density');
+const restartBtn = document.getElementById('restart');
+
+// Илүү олон тэмдэгт - чанар сайжирна
+const chars = " .:-=+*#%@";
+let useColor = true;
+let cols = 200;
+let rows = 70;
+let stream = null;
+let video = null;
+let canvas = null;
+let ctx = null;
+let animId = null;
+
+toggleBtn.onclick = () => {
+  useColor = !useColor;
+  toggleBtn.textContent = useColor ? "Өнгө: ON" : "Өнгө: OFF";
+};
+
+densitySelect.onchange = () => {
+  cols = parseInt(densitySelect.value);
+  restart();
+};
+
+restartBtn.onclick = restart;
+
+function resize() {
+  const fontSize = 5;
+  rows = Math.floor(window.innerHeight / fontSize);
+  if (canvas) {
+    canvas.width = cols;
+    canvas.height = rows;
+  }
+}
+window.addEventListener('resize', resize);
+
+async function startCamera() {
+  try {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { 
+        facingMode: "user", 
+        width: { ideal: 1920 }, 
+        height: { ideal: 1080 } 
+      }
+    });
+    video = document.createElement('video');
+    video.srcObject = stream;
+    video.setAttribute('playsinline', '');
+    await video.play();
+
+    canvas = document.createElement('canvas');
+    ctx = canvas.getContext('2d', { willReadFrequently: true });
+    resize();
+    statusEl.style.display = 'none';
+    draw();
+  } catch (err) {
+    statusEl.textContent = "Камер алдаа: " + err.message;
+  }
+}
+
+function restart() {
+  if (animId) cancelAnimationFrame(animId);
+  startCamera();
+}
+
+function draw() {
+  if (!video || !ctx) return;
+  ctx.drawImage(video, 0, 0, cols, rows);
+  const data = ctx.getImageData(0, 0, cols, rows).data;
+
+  let html = "";
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4;
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const brightness = (r * 0.299 + g * 0.587 + b * 0.114);
+      const idx = Math.min(chars.length - 1, Math.floor((brightness / 255) * chars.length));
+      const ch = chars[idx];
+      if (useColor) {
+        html += `<span style="color:rgb(${r|0},${g|0},${b|0})">${ch}</span>`;
+      } else {
+        html += ch;
+      }
+    }
+    html += "\n";
+  }
+  asciiEl.innerHTML = html;
+  animId = requestAnimationFrame(draw);
+}
+
+startCamera();
+</script>
+</body>
+</html>
